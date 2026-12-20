@@ -9,7 +9,7 @@ normalize_links.py — 마크다운 링크 문법이 섞인 텍스트에서 순�
 없습니다. 이 스크립트는 그 두 가지를 한 번에 정리합니다.
 
   1. 마크다운/HTML 링크 문법 해체  → `[문서](url)`, `<url>`, `<a href="url">`, `[id]: url`
-  2. 상대 경로 → 절대 raw URL 변환 → `docs/guide.md` → raw.githubusercontent.com/.../docs/guide.md
+  2. 상대 경로 → 절대 URL 변환 → GitHub 저장소든 일반 문서 사이트든 --base 기준으로 해석
   3. **원본 페이지 주소로 통일** — raw → blob, 문서 사이트의 `.md` 트윈 → 확장자 없는 페이지
   4. 최종 검증: 모든 줄이 `^https?://\\S+$` 인지 확인. 아니면 오류로 종료.
 
@@ -30,7 +30,8 @@ normalize_links.py — 마크다운 링크 문법이 섞인 텍스트에서 순�
     python normalize_links.py dump.md --base https://github.com/o/r --only-docs
 
 옵션:
-    --base URL        상대 경로 해석 기준이 되는 GitHub 저장소 URL
+    --base URL        상대 경로 해석 기준. GitHub 저장소 URL 또는 링크를 읽어 온 웹페이지 URL
+    --same-site       --base와 같은 사이트(GitHub이면 같은 저장소)의 링크만 남김
     --branch NAME     기본값 main (--base가 /tree/<branch>를 포함하면 그쪽 우선)
     --format page|raw|keep   기본 page. NotebookLM이 받는 HTML 페이지 주소로 통일
     --only-docs       .md/.mdx/.rst/.txt 로 끝나는 URL만 남김
@@ -59,7 +60,8 @@ MD_REFDEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*<?([^\s<>]+)>?", re.MULTILINE)
 # 3) <a href="url">  — HTML 링크
 HTML_HREF_RE = re.compile(r"""<a\s[^>]*href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 # 4) <https://...>  — 오토링크
-AUTOLINK_RE = re.compile(r"<((?:https?://|/|\./|\.\./)[^\s<>]+)>")
+# </a> 같은 HTML 닫는 태그는 경로로 보지 않습니다.
+AUTOLINK_RE = re.compile(r"<(?!/\w+>)((?:https?://|/|\./|\.\./)[^\s<>]+)>")
 # 5) 남은 텍스트에서 맨 URL
 BARE_IN_TEXT_RE = re.compile(r"https?://[^\s<>\[\]()\"'`]+")
 
@@ -74,22 +76,36 @@ def die(msg: str, code: int = 1) -> None:
     sys.exit(code)
 
 
-def parse_base(base: str, branch_opt: str | None) -> tuple[str, str] | None:
-    """https://github.com/owner/repo[/tree/branch[/sub]] → (raw_root, blob_root)"""
+def parse_base(base: str, branch_opt: str | None) -> tuple[str, str | None] | None:
+    """--base 를 상대 경로 해석 기준으로 바꿉니다.
+
+    GitHub 저장소: https://github.com/owner/repo[/tree/branch[/sub]] → (raw_root, "owner/repo")
+    일반 웹사이트: 링크를 읽어 온 페이지 URL 그대로 → (page_url, None)
+    """
     if not base:
         return None
+    base = base.strip()
     m = re.match(
         r"^(?:https?://)?(?:www\.)?github\.com/([^/\s]+)/([^/\s]+?)(?:\.git)?"
         r"(?:/(?:tree|blob)/([^/\s]+)(?:/[^\s]*)?)?/?$",
-        base.strip(),
+        base,
     )
-    if not m:
-        die(f"--base 는 GitHub 저장소 URL이어야 합니다: {base}")
-    owner, repo, url_branch = m.groups()
-    branch = branch_opt or url_branch or "main"
-    raw_root = f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/"
-    blob_root = f"https://github.com/{owner}/{repo}/blob/{branch}/"
-    return raw_root, blob_root
+    if m:
+        owner, repo, url_branch = m.groups()
+        branch = branch_opt or url_branch or "main"
+        return f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/", f"{owner}/{repo}"
+    if not base.startswith(("http://", "https://")):
+        die(f"--base 는 http(s):// 로 시작하는 URL이어야 합니다: {base}")
+    return base, None
+
+
+def same_site(url: str, base: str, repo: str | None) -> bool:
+    """url 이 --base 와 같은 사이트인지 판정합니다. GitHub이면 같은 저장소만 인정합니다."""
+    if repo:
+        return bool(re.match(
+            rf"^https://(?:github\.com|raw\.githubusercontent\.com)/{re.escape(repo)}/", url))
+    host = lambda u: urlsplit(u).netloc.lower().removeprefix("www.")
+    return host(url) == host(base)
 
 
 def strip_trailing_junk(url: str) -> str:
@@ -176,7 +192,10 @@ def main() -> None:
         description="마크다운 링크 문법이 섞인 텍스트에서 순수 URL만 한 줄에 하나씩 출력합니다.",
     )
     ap.add_argument("infile", nargs="?", help="입력 파일 (생략 시 stdin)")
-    ap.add_argument("--base", default=None, help="상대 경로 기준 GitHub 저장소 URL")
+    ap.add_argument("--base", default=None,
+                    help="상대 경로 기준 URL (GitHub 저장소 또는 링크를 읽어 온 웹페이지)")
+    ap.add_argument("--same-site", action="store_true",
+                    help="--base 와 같은 사이트(GitHub이면 같은 저장소) 링크만 남김")
     ap.add_argument("--branch", default=None, help="브랜치 (기본 main)")
     ap.add_argument("--format", choices=["page", "raw", "keep"], default="page",
                     help="URL 형식 통일 (기본 page — HTML 페이지 주소. "
@@ -193,8 +212,12 @@ def main() -> None:
         die("입력이 비어 있습니다.")
 
     roots = parse_base(args.base, args.branch) if args.base else None
-    # 상대 경로는 raw 루트로 붙인 뒤 to_format이 최종 형식으로 바꿉니다.
-    base_root = roots[0] if roots else None
+    # GitHub은 raw 루트로 붙인 뒤 to_format이 페이지 주소로 바꿉니다.
+    # 일반 웹사이트는 링크를 읽어 온 페이지 URL 기준으로 해석합니다.
+    base_root, base_repo = roots if roots else (None, None)
+    if args.same_site and not base_root:
+        die("--same-site 는 --base 와 함께 써야 합니다.")
+    skipped_external = 0
 
     out: list[str] = []
     seen: set[str] = set()
@@ -213,7 +236,14 @@ def main() -> None:
             if not base_root:
                 unresolved.append(url)
                 continue
-            url = urljoin(base_root, url.lstrip("./").lstrip("/") if url.startswith(("./", "/")) else url)
+            if base_repo:
+                url = urljoin(base_root, url.lstrip("./").lstrip("/") if url.startswith(("./", "/")) else url)
+            else:
+                url = urljoin(base_root, url)
+
+        if args.same_site and not same_site(url, base_root, base_repo):
+            skipped_external += 1
+            continue
 
         # 확장자 판정은 쿼리·앵커를 뗀 경로 기준 (형식 변환 전에 해야 .md 가 남아 있습니다)
         if args.only_docs and not urlsplit(url).path.lower().endswith(DOC_EXTS):
@@ -244,10 +274,12 @@ def main() -> None:
         print(url)
 
     print(f"\n총 {len(out)}개 URL.", file=sys.stderr)
+    if skipped_external:
+        print(f"외부 사이트 링크 {skipped_external}개 제외 (--same-site).", file=sys.stderr)
     if unresolved:
         head = ", ".join(unresolved[:3])
         msg = (f"상대 경로 {len(unresolved)}개를 절대 URL로 바꾸지 못했습니다 (예: {head}). "
-               f"--base 로 저장소 URL을 넘기세요.")
+               f"--base 로 저장소나 페이지 URL을 넘기세요.")
         if args.allow_relative:
             die(msg, 4)
         print(f"경고: {msg}", file=sys.stderr)

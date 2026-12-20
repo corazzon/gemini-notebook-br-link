@@ -111,13 +111,25 @@ python scripts/collect_links.py https://github.com/owner/repo
 URL 목록은 stdout, 개수·제외 사유 요약은 stderr로 나갑니다. `... > links.txt`로 리다이렉트하면
 파일에는 URL만 남습니다.
 
-익명 GitHub API는 시간당 60회 제한이라 공용 IP에서는 쉽게 소진됩니다. rate limit 오류가 나면
-`GITHUB_TOKEN` 환경변수에 개인 액세스 토큰(권한 불필요, public repo만 읽으므로 scope 없이 발급)을
-넣고 다시 실행하세요.
+인증 없이 익명 API로 공개 저장소를 읽습니다. 호출 한도 오류가 나면 사용자에게 토큰 설정을 요구하지
+말고 2-B 방식(README를 읽어 `normalize_links.py`로 정리)으로 전환합니다.
 
-### 2-B. 스크립트를 쓸 수 없을 때 (마크다운 오류가 나는 경로)
+### 2-B. 일반 웹사이트이거나 API를 쓸 수 없을 때
 
-bash가 없거나, API가 막혔거나, GitHub이 아닌 문서 사이트라면 `web_fetch`로 인덱스를 읽습니다.
+GitHub이 아닌 문서 사이트, 블로그, 위키, 강의 자료 페이지도 대상입니다. 핵심은 **링크를 추측하지 않고
+사용자가 준 페이지 안에 실제로 있는 링크만 쓰는 것**입니다. 순서는 이렇습니다.
+
+1. 사용자가 준 페이지를 `web_fetch`로 읽습니다. `/llms.txt`, 사이드바 목차, 문서 인덱스 페이지가
+   있으면 그쪽이 링크가 가장 잘 모여 있습니다.
+2. 읽은 텍스트를 `normalize_links.py`에 넣고 `--base <읽은 페이지 URL> --same-site`를 줍니다.
+   상대 경로는 그 페이지 기준으로 절대 URL이 되고, 다른 사이트로 나가는 링크(소셜, 광고, 외부 참고)는 빠집니다.
+3. 결과가 너무 적으면 목차 페이지 한두 개를 더 읽어 합칩니다. 사이트 전체를 크롤링하지는 않습니다.
+
+```bash
+python scripts/normalize_links.py fetched.md --base https://docs.example.com/guide/ --same-site
+```
+
+GitHub 저장소인데 bash가 없거나 API가 막혔을 때도 같은 방식으로 README를 읽습니다.
 이때 얻은 텍스트는 **마크다운 링크 문법과 상대 경로 덩어리**입니다. 손으로 옮겨 적지 말고
 `normalize_links.py`에 그대로 넣으세요.
 
@@ -130,12 +142,14 @@ python scripts/normalize_links.py fetched.md \
 이 스크립트가 하는 일:
 - `[제목](url)`, `![alt](url)`, `<url>`, `<a href="url">`, `[id]: url` 문법을 모두 해체
 - `docs/guide.md`, `./api.md` 같은 상대 경로를 `--base` 기준 절대 URL로 변환
+- `--same-site`를 주면 다른 사이트로 나가는 링크 제외
 - **원본 페이지 주소로 통일** — raw → blob, 문서 사이트 `.md` 트윈 → 확장자 없는 페이지
 - `#앵커` 제거, 중복 제거(등장 순서 유지)
 - 불릿·번호·백틱·문장 끝 구두점 제거
 - 마지막에 모든 줄이 `^https?://\S+$` 인지 검증하고, 아니면 오류로 중단
 
-주요 옵션: `--base`, `--branch`, `--format page|raw|keep`, `--only-docs`, `--keep-anchors`,
+주요 옵션: `--base`(GitHub 저장소 또는 읽어 온 페이지 URL), `--same-site`(같은 사이트·같은 저장소 링크만),
+`--branch`, `--format page|raw|keep`, `--only-docs`, `--keep-anchors`,
 `--allow-relative`(절대화 실패를 경고가 아니라 오류로 처리).
 
 bash 자체를 못 쓰는 환경이라면 위 변환을 머릿속에서 직접 수행하되, 위의 자가 검증 체크리스트를

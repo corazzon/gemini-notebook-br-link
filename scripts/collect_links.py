@@ -16,9 +16,7 @@ raw.githubusercontent.com 주소를 기본값으로 쓰지 않습니다.
     python collect_links.py https://github.com/owner/repo/tree/main/docs
     python collect_links.py https://github.com/owner/repo --ext md,mdx,rst --limit 50
 
-인증(선택):
-    GITHUB_TOKEN 환경변수를 설정하면 rate limit이 시간당 60회에서 5000회로 늘어납니다.
-    익명 요청은 공용 IP에서 쉽게 소진됩니다.
+인증이 필요 없습니다. 공개 저장소를 익명 API로 읽습니다.
 
 의존성: 표준 라이브러리만 사용합니다.
 """
@@ -27,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import urllib.error
@@ -87,15 +84,13 @@ def api_get(url: str) -> dict:
         "Accept": "application/vnd.github+json",
         "User-Agent": "gemini-notebook-br-link",
     })
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         if e.code == 403 and "rate limit" in e.read().decode("utf-8", "ignore").lower():
-            die("GitHub API rate limit에 걸렸습니다. GITHUB_TOKEN 환경변수를 설정하고 다시 시도하세요.")
+            die("GitHub API 호출 한도에 걸렸습니다. 잠시 후 다시 시도하거나, README를 웹에서 읽어 "
+                "normalize_links.py 로 정리하세요.")
         if e.code == 404:
             die(f"저장소나 브랜치를 찾을 수 없습니다: {url}")
         die(f"GitHub API 요청 실패 ({e.code}): {url}")

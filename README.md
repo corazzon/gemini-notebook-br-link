@@ -1,12 +1,12 @@
 # gemini-notebook-br-link
 
-문서 사이트, GitHub 저장소, 블로그·위키 목차 페이지에서 문서 링크만 뽑아 Gemini Notebook(구 NotebookLM)에 붙여넣을 URL 목록을 만드는 에이전트 스킬입니다.
+문서 사이트, GitHub 저장소, 블로그·위키 목차 페이지에서 문서 링크만 뽑아 [Gemini Notebook](https://notebook.google.com/)(구 NotebookLM)에 붙여넣을 URL 목록을 만드는 에이전트 스킬입니다.
 
 [Agent Skills](https://agentskills.io) 오픈 표준 형식(`SKILL.md` + `scripts/`)으로 작성했습니다. Claude, Claude Code, OpenAI Codex, GitHub Copilot, Cursor 등 이 형식을 지원하는 도구라면 어디서나 씁니다. 에이전트 없이 스크립트만 실행해도 됩니다.
 
 ## 동작 방식
 
-Gemini Notebook에 웹페이지를 소스로 추가할 때는 URL 입력창에 주소를 넣습니다. 주소를 한 줄에 하나씩 넣으면 여러 페이지를 한 번에 추가할 수 있습니다. 문서가 수십 페이지로 나뉜 사이트도 목록만 있으면 한 번에 넣습니다.
+[Gemini Notebook](https://notebook.google.com/)에 웹페이지를 소스로 추가할 때는 URL 입력창에 주소를 넣습니다. 주소를 한 줄에 하나씩 넣으면 여러 페이지를 한 번에 추가할 수 있습니다. 문서가 수십 페이지로 나뉜 사이트도 목록만 있으면 한 번에 넣습니다.
 
 이 스킬은 그 목록을 만듭니다. 페이지 주소 하나를 주면 그 페이지 안에 있는 링크를 모아 정리합니다.
 
@@ -24,7 +24,7 @@ https://docs.example.com/guide/concepts
 https://docs.example.com/guide/api-reference
 ```
 
-출력을 복사해 Gemini Notebook의 소스 추가 → 웹사이트 입력창에 붙여넣으면 페이지 3개가 각각 소스로 등록됩니다.
+출력을 복사해 [Gemini Notebook](https://notebook.google.com/)의 소스 추가 → 웹사이트 입력창에 붙여넣으면 페이지 3개가 각각 소스로 등록됩니다.
 
 ## 페이지 내 링크 추출
 
@@ -43,7 +43,7 @@ GitHub 저장소는 API로 파일 목록을 직접 받아 더 정확하게 처�
 
 ## 붙여넣기 형식 정리
 
-Gemini Notebook 입력창은 URL만 받습니다. 아래 형태가 섞이면 등록되지 않거나 오류가 납니다.
+[Gemini Notebook](https://notebook.google.com/) 입력창은 URL만 받습니다. 아래 형태가 섞이면 등록되지 않거나 오류가 납니다.
 
 | 섞여 나오는 형태 | 붙여넣은 결과 |
 | --- | --- |
@@ -136,7 +136,7 @@ python scripts/collect_links.py https://github.com/owner/repo --path docs --limi
 
 | 옵션 | 설명 |
 | --- | --- |
-| `--format page\|raw\|both` | 기본 `page`. `raw`는 원문 마크다운이 필요할 때만 씀 (Gemini Notebook 소스로는 실패) |
+| `--format page\|raw\|both` | 기본 `page`. `raw`는 원문 마크다운이 필요할 때만 씀 ([Gemini Notebook](https://notebook.google.com/) 소스로는 실패) |
 | `--path docs` | 하위 경로만 수집 |
 | `--branch develop` | 브랜치 지정. 생략 시 API로 기본 브랜치 조회 |
 | `--ext md,mdx,rst` | 수집 확장자. 기본 `md,mdx,rst,txt` |
@@ -204,7 +204,7 @@ cat README.md | python scripts/normalize_links.py --base https://github.com/owne
 
 ## 정렬 순서
 
-Gemini Notebook은 소스 순서가 읽는 순서입니다. GitHub 저장소 수집 결과는 아래 순서로 정렬합니다. 일반 웹페이지는 페이지 안 링크 순서를 유지합니다.
+[Gemini Notebook](https://notebook.google.com/)은 소스 순서가 읽는 순서입니다. GitHub 저장소 수집 결과는 아래 순서로 정렬합니다. 일반 웹페이지는 페이지 안 링크 순서를 유지합니다.
 
 1. README·개요
 2. 설치·시작 가이드
@@ -223,5 +223,5 @@ Gemini Notebook은 소스 순서가 읽는 순서입니다. GitHub 저장소 수
 
 - GitHub `blob` 페이지에는 헤더, 사이드바 같은 UI 텍스트가 섞입니다. 이게 문제면 저장소를 zip으로 받아 파일로 업로드합니다.
 - 트리 API 응답이 잘리는 큰 저장소는 `--path`로 범위를 좁힙니다.
-- 비공개 저장소 `blob` 주소나 로그인이 필요한 페이지는 Gemini Notebook이 열지 못합니다.
+- 비공개 저장소 `blob` 주소나 로그인이 필요한 페이지는 [Gemini Notebook](https://notebook.google.com/)이 열지 못합니다.
 - 자바스크립트로만 목차를 그리는 사이트는 링크를 못 읽을 수 있습니다. 이때는 `llms.txt`나 사이트맵 주소를 줍니다.
